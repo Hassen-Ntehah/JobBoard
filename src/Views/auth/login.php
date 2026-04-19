@@ -1,29 +1,38 @@
-<div class="auth-container">
-    <div class="auth-card">
-        <h2 style="text-align: center; color: #1e293b; margin-bottom: 2rem;">Connexion à JobNexus</h2>
-        
-        <?php if (!empty($error)): ?>
-            <div class="alert alert-error">
-                <?= htmlspecialchars($error) ?>
-            </div>
-        <?php endif; ?>
+<?php ob_start(); ?>
 
-        <form action="/login" method="POST">
-            <div class="form-group">
-                <label for="email" style="color: #475569;">Email</label>
-                <input type="email" id="email" name="email" class="form-input" required placeholder="nom@exemple.com">
-            </div>
-            
-            <div class="form-group">
-                <label for="password" style="color: #475569;">Mot de passe</label>
-                <input type="password" id="password" name="password" class="form-input" required>
-            </div>
-            
-            <button type="submit" class="btn-primary" style="width: 100%; margin-top: 1rem;">Se connecter</button>
-        </form>
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-md-5">
+            <div class="card shadow-sm border-0">
+                <div class="card-body p-5 text-center">
+                    <h2 class="mb-4 fw-bold">Log in to JobBoard Pro</h2>
+                    
+                    <form action="/auth/login" method="POST" class="text-start">
+                        <div class="mb-3">
+                            <label class="form-label"><i class="fa-solid fa-user me-2"></i>Email address</label>
+                            <input type="email" name="email" class="form-control" required placeholder="name@example.com">
+                        </div>
+                        
+                        <div class="mb-4">
+                            <label class="form-label"><i class="fa-solid fa-lock me-2"></i>Password</label>
+                            <input type="password" name="password" class="form-control" required placeholder="Password">
+                        </div>
 
-        <p style="text-align: center; margin-top: 2rem; color: #64748b;">
-            Pas encore de compte ? <a href="/register" style="color: var(--primary); font-weight: 600;">Inscrivez-vous</a>
-        </p>
+                        <button type="submit" class="btn btn-primary w-100 py-2 mb-4">Log In</button>
+                    </form>
+
+                    <div class="d-flex align-items-center justify-content-center mt-4">
+                        <span class="text-secondary bg-white px-3">New to JobBoard Pro?</span>
+                    </div>
+
+                    <a href="/auth/choose-role" class="btn btn-outline-primary w-100 py-2 mt-4">Sign Up</a>
+                </div>
+            </div>
+        </div>
     </div>
 </div>
+
+<?php 
+$content = ob_get_clean(); 
+require __DIR__ . '/../layout.php'; 
+?>

@@ -2,71 +2,72 @@
 
 namespace HassenNtehah\JobBoard\Controllers;
 
-use HassenNtehah\JobBoard\Models\Job;
-use HassenNtehah\JobBoard\Models\Application;
+use HassenNtehah\JobBoard\Helpers\SessionHelper;
+use HassenNtehah\JobBoard\Models\Database;
 
-class ApplicationController extends BaseController {
-    public function store($jobId) {
-        $jobId = (int)$jobId;
-        $job = Job::findById($jobId);
+class ApplicationController {
+
+    public function myApplications() {
+        $userId = SessionHelper::getUserId();
+        $db = Database::getInstance()->getConnection();
         
-        if (!$job) {
-            die("Job not found.");
-        }
+        $stmt = $db->prepare("
+            SELECT a.*, j.title, j.slug, c.name as company_name, c.logo 
+            FROM applications a 
+            JOIN jobs j ON a.job_id = j.id 
+            JOIN companies c ON j.company_id = c.id 
+            WHERE a.jobseeker_id = ? 
+            ORDER BY a.created_at DESC
+        ");
+        $stmt->execute([$userId]);
+        $applications = $stmt->fetchAll();
 
-        $candidateName = htmlspecialchars(trim($_POST['candidate_name'] ?? ''));
+        require __DIR__ . '/../Views/jobseeker/my-applications.php';
+    }
+
+    public function apply() {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') return;
         
-        if (empty($candidateName)) {
-            die("Le nom du candidat est requis.");
-        }
-
-        // Initialize file upload validation
-        if (!isset($_FILES['cv']) || $_FILES['cv']['error'] !== UPLOAD_ERR_OK) {
-            die("Erreur lors de l'upload du CV.");
-        }
-
-        $cvFile = $_FILES['cv'];
+        $userId = SessionHelper::getUserId();
+        $db = Database::getInstance()->getConnection();
         
-        // --- 1. Check file size (max 5MB)
-        if ($cvFile['size'] > 5 * 1024 * 1024) {
-            die("Le CV ne doit pas dépasser 5 Mo.");
+        $jobId = $_POST['job_id'] ?? null;
+        $coverLetter = $_POST['cover_letter'] ?? '';
+        $expectedSalary = !empty($_POST['expected_salary']) ? $_POST['expected_salary'] : null;
+
+        if (!$jobId) {
+            SessionHelper::setFlashMessage('error', 'Invalid job selected.');
+            header('Location: /jobseeker/jobs');
+            exit;
         }
 
-        // --- 2. Check MIME Type to ensure it's a PDF
-        $finfo = finfo_open(FILEINFO_MIME_TYPE);
-        $mimeType = finfo_file($finfo, $cvFile['tmp_name']);
-        finfo_close($finfo);
-
-        if ($mimeType !== 'application/pdf') {
-            die("Seuls les fichiers PDF sont acceptés. Type détecté: $mimeType");
+        // Check if already applied
+        $stmt = $db->prepare("SELECT id FROM applications WHERE job_id = ? AND jobseeker_id = ?");
+        $stmt->execute([$jobId, $userId]);
+        if ($stmt->fetch()) {
+            SessionHelper::setFlashMessage('warning', 'You have already applied for this job.');
+            header('Location: /jobseeker/applications');
+            exit;
         }
 
-        // --- 3. Generate a secure, unique filename
-        $ext = 'pdf'; // we force PDF extension
-        $newFilename = bin2hex(random_bytes(16)) . '_' . time() . '.' . $ext;
+        // Handle file upload (mock for now, would use $_FILES)
+        $resumePath = 'mock/path/to/resume.pdf';
+
+        $sql = "INSERT INTO applications (job_id, jobseeker_id, resume_path, cover_letter, expected_salary) VALUES (?, ?, ?, ?, ?)";
+        $stmt = $db->prepare($sql);
         
-        // --- 4. Move to protected uploads directory (Outside public root if possible, or protected)
-        // Here we go up from Controllers, src, project_root -> uploads
-        $uploadDir = __DIR__ . '/../../uploads/';
-        if (!is_dir($uploadDir)) {
-            mkdir($uploadDir, 0755, true);
-            // Put a .htaccess preventing execution just in case
-            file_put_contents($uploadDir . '.htaccess', "Deny from all");
+        try {
+            $stmt->execute([$jobId, $userId, $resumePath, $coverLetter, $expectedSalary]);
+            
+            // Increment application count on job
+            $db->prepare("UPDATE jobs SET applications_count = applications_count + 1 WHERE id = ?")->execute([$jobId]);
+            
+            SessionHelper::setFlashMessage('success', 'Your application has been submitted successfully!');
+            header('Location: /jobseeker/applications');
+        } catch (\Exception $e) {
+            SessionHelper::setFlashMessage('error', 'Failed to submit application. Please try again.');
+            header('Location: /jobseeker/jobs');
         }
-
-        $destination = $uploadDir . $newFilename;
-
-        if (move_uploaded_file($cvFile['tmp_name'], $destination)) {
-            // Document stored successfully, now save to DB
-            if (Application::create($jobId, $candidateName, $newFilename)) {
-                // Redirect back to job page with a success query param
-                header("Location: /jobs/$jobId?success=1");
-                exit;
-            } else {
-                die("Erreur lors de l'enregistrement de la candidature en base de données.");
-            }
-        } else {
-            die("Erreur lors du déplacement du fichier.");
-        }
+        exit;
     }
 }

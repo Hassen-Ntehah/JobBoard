@@ -2,38 +2,61 @@
 
 namespace HassenNtehah\JobBoard\Controllers;
 
-use HassenNtehah\JobBoard\Models\Application;
+use HassenNtehah\JobBoard\Helpers\SessionHelper;
+use HassenNtehah\JobBoard\Models\Database;
 
-class DashboardController extends BaseController {
-
-    public function __construct() {
-        if (!isset($_SESSION['user_id'])) {
-            header('Location: /login');
-            exit;
-        }
-    }
-
-    public function index() {
-        $applications = Application::getAllWithJobDetails();
-        $this->render('dashboard/index', ['applications' => $applications]);
-    }
-
-    public function downloadCv($filename) {
-        $filename = basename($filename); // Extra security: strip out paths like ../
-        $filepath = __DIR__ . '/../../uploads/' . $filename;
-
-        if (!file_exists($filepath)) {
-            header('HTTP/1.1 404 Not Found');
-            echo "Fichier introuvable.";
-            exit;
-        }
-
-        // Serve the PDF file
-        header('Content-Type: application/pdf');
-        header('Content-Disposition: inline; filename="' . $filename . '"');
-        header('Content-Length: ' . filesize($filepath));
+class DashboardController {
+    
+    public function recruiter() {
+        $userId = SessionHelper::getUserId();
+        $db = Database::getInstance()->getConnection();
         
-        readfile($filepath);
-        exit;
+        // Mock data fetching for now, ideally this would be in Models
+        $stmt = $db->prepare("SELECT COUNT(*) as active_jobs FROM jobs WHERE recruiter_id = ? AND status = 'active'");
+        $stmt->execute([$userId]);
+        $activeJobsCount = $stmt->fetch()['active_jobs'] ?? 0;
+
+        $stmt = $db->prepare("
+            SELECT COUNT(a.id) as total_applications 
+            FROM applications a 
+            JOIN jobs j ON a.job_id = j.id 
+            WHERE j.recruiter_id = ?
+        ");
+        $stmt->execute([$userId]);
+        $applicationsCount = $stmt->fetch()['total_applications'] ?? 0;
+        
+        // Fetch recent jobs
+        $stmt = $db->prepare("SELECT * FROM jobs WHERE recruiter_id = ? ORDER BY created_at DESC LIMIT 5");
+        $stmt->execute([$userId]);
+        $recentJobs = $stmt->fetchAll();
+
+        require __DIR__ . '/../Views/recruiter/dashboard.php';
+    }
+
+    public function jobseeker() {
+        $userId = SessionHelper::getUserId();
+        $db = Database::getInstance()->getConnection();
+        
+        $stmt = $db->prepare("SELECT COUNT(*) as apps FROM applications WHERE jobseeker_id = ?");
+        $stmt->execute([$userId]);
+        $applicationsCount = $stmt->fetch()['apps'] ?? 0;
+
+        $stmt = $db->prepare("SELECT COUNT(*) as saved FROM saved_jobs WHERE user_id = ?");
+        $stmt->execute([$userId]);
+        $savedJobsCount = $stmt->fetch()['saved'] ?? 0;
+
+        // Recently applied jobs
+        $stmt = $db->prepare("
+            SELECT j.title, c.name as company_name, a.status, a.created_at 
+            FROM applications a
+            JOIN jobs j ON a.job_id = j.id
+            JOIN companies c ON j.company_id = c.id
+            WHERE a.jobseeker_id = ?
+            ORDER BY a.created_at DESC LIMIT 5
+        ");
+        $stmt->execute([$userId]);
+        $recentApplications = $stmt->fetchAll();
+
+        require __DIR__ . '/../Views/jobseeker/dashboard.php';
     }
 }

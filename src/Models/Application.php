@@ -5,24 +5,15 @@ namespace HassenNtehah\JobBoard\Models;
 use PDO;
 
 class Application {
-    public static function create(int $jobId, string $candidateName, string $cvFilename): bool {
-        $db = Database::getConnection();
-        $stmt = $db->prepare("INSERT INTO applications (job_id, candidate_name, cv_filename) VALUES (:job_id, :candidate_name, :cv_filename)");
-        return $stmt->execute([
-            'job_id' => $jobId,
-            'candidate_name' => $candidateName,
-            'cv_filename' => $cvFilename
-        ]);
+    private $db;
+
+    public function __construct() {
+        $this->db = Database::getInstance()->getConnection();
     }
 
-    public static function getAllWithJobDetails(): array {
-        $db = Database::getConnection();
-        $stmt = $db->query("
-            SELECT a.id, a.candidate_name, a.cv_filename, a.created_at, j.title as job_title 
-            FROM applications a 
-            JOIN jobs j ON a.job_id = j.id 
-            ORDER BY a.created_at DESC
-        ");
-        return $stmt->fetchAll();
+    public function findById($id) {
+        $stmt = $this->db->prepare("SELECT * FROM applications WHERE id = ?");
+        $stmt->execute([$id]);
+        return $stmt->fetch();
     }
 }
